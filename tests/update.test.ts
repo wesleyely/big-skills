@@ -124,6 +124,10 @@ describe('Update Cleanup Unit Tests', () => {
         ['skill-b'],
         expect.objectContaining({ yes: true, global: false })
       );
+
+      // Regression: the local lock entry must be dropped by its exact key so
+      // the "deleted upstream" warning does not reappear on every update.
+      expect(localLock.removeSkillFromLocalLock).toHaveBeenCalledWith('skill-b');
     });
 
     it('should skip deletion in non-interactive mode', async () => {
@@ -296,6 +300,10 @@ describe('Update Cleanup Unit Tests', () => {
         ['skill-b'],
         expect.objectContaining({ yes: true, global: true })
       );
+
+      // Regression: the global lock entry must be dropped by its exact key so
+      // the "deleted upstream" warning does not reappear on every update.
+      expect(skillLock.removeSkillFromLock).toHaveBeenCalledWith('skill-b');
     });
 
     it('should check global non-GitHub git sources by cloning', async () => {

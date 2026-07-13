@@ -5,8 +5,18 @@ import { fileURLToPath } from 'url';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
 
-import { readSkillLock, getGitHubToken, type SkillLockEntry } from './skill-lock.ts';
-import { computeSkillFolderHash, readLocalLock, type LocalSkillLockEntry } from './local-lock.ts';
+import {
+  readSkillLock,
+  getGitHubToken,
+  removeSkillFromLock,
+  type SkillLockEntry,
+} from './skill-lock.ts';
+import {
+  computeSkillFolderHash,
+  readLocalLock,
+  removeSkillFromLocalLock,
+  type LocalSkillLockEntry,
+} from './local-lock.ts';
 import {
   formatSourceInput,
   buildUpdateInstallSource,
@@ -274,6 +284,16 @@ export async function checkAndPromptForDeletions(
         for (const s of deletedSkills) {
           console.log(`${DIM}Removing${RESET} ${s}...`);
           await removeCommand([s], { yes: true, global: isGlobal });
+          // removeCommand cleans on-disk copies (and the global lock), but a
+          // skill deleted upstream may already be gone from disk and project
+          // removals never touch the local lock. Drop the lock entry by its
+          // exact key so this "deleted upstream" warning does not reappear on
+          // every future update.
+          if (isGlobal) {
+            await removeSkillFromLock(s);
+          } else {
+            await removeSkillFromLocalLock(s);
+          }
         }
       }
     }

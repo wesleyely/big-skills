@@ -5,7 +5,7 @@ import { join } from 'path';
 import { agents, detectInstalledAgents, getEveSubagents } from './agents.ts';
 import { track } from './telemetry.ts';
 import { detectAgent } from './detect-agent.ts';
-import { removeSkillFromLock, getSkillFromLock } from './skill-lock.ts';
+import { removeSkillFromLock, getSkillFromLock, getAllLockedSkills } from './skill-lock.ts';
 import type { AgentType } from './types.ts';
 import {
   getInstallPath,
@@ -20,6 +20,41 @@ export interface RemoveOptions {
   agent?: string[];
   yes?: boolean;
   all?: boolean;
+}
+
+/**
+ * Resolve requested skill names to canonical removal targets.
+ *
+ * On-disk folder names are the result of sanitizeName() at install time, but
+ * lock-file keys keep the original name, which may contain characters
+ * sanitizeName() rewrites — e.g. the ':' in plugin skills such as "ce:review"
+ * maps to the folder "ce-review". Matching purely on folder names therefore
+ * misses lock-only or name-mismatched skills (and stale lock entries whose
+ * folder is already gone). Every candidate is canonicalized by its sanitized
+ * name, preferring the lock key, so downstream disk cleanup (which
+ * re-sanitizes) and lock removal (which needs the exact key) both target the
+ * right thing.
+ */
+export function resolveSkillsToRemove(
+  requested: string[],
+  folderNames: string[],
+  lockKeys: string[] = []
+): string[] {
+  const identityBySanitized = new Map<string, string>();
+  for (const folder of folderNames) {
+    identityBySanitized.set(sanitizeName(folder), folder);
+  }
+  // Lock keys win: they carry the exact key needed for lock removal.
+  for (const key of lockKeys) {
+    identityBySanitized.set(sanitizeName(key), key);
+  }
+
+  const matched = new Set<string>();
+  for (const name of requested) {
+    const hit = identityBySanitized.get(sanitizeName(name));
+    if (hit) matched.add(hit);
+  }
+  return Array.from(matched);
 }
 
 export async function removeCommand(skillNames: string[], options: RemoveOptions) {
@@ -97,12 +132,21 @@ export async function removeCommand(skillNames: string[], options: RemoveOptions
 
   let selectedSkills: string[] = [];
 
+  // Lock keys can differ from on-disk folder names (sanitizeName rewrites
+  // characters like the ':' in "ce:review" -> folder "ce-review"). Fold the
+  // global lock keys into the candidate set so name-mismatched and stale
+  // lock-only entries resolve and get cleaned. Only the global lock is
+  // consulted here; project removals do not touch it.
+  const lockKeys = isGlobal ? Object.keys(await getAllLockedSkills()) : [];
+
   if (options.all) {
-    selectedSkills = installedSkills;
-  } else if (skillNames.length > 0) {
-    selectedSkills = installedSkills.filter((s) =>
-      skillNames.some((name) => name.toLowerCase() === s.toLowerCase())
+    selectedSkills = resolveSkillsToRemove(
+      [...installedSkills, ...lockKeys],
+      installedSkills,
+      lockKeys
     );
+  } else if (skillNames.length > 0) {
+    selectedSkills = resolveSkillsToRemove(skillNames, installedSkills, lockKeys);
 
     if (selectedSkills.length === 0) {
       p.log.error(`No matching skills found for: ${skillNames.join(', ')}`);
