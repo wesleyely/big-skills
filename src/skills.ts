@@ -243,6 +243,7 @@ export async function discoverSkills(
 
     try {
       const entries = await readdir(dir, { withFileTypes: true });
+      entries.sort((a, b) => a.name.localeCompare(b.name));
 
       for (const entry of entries) {
         if (!entry.isDirectory()) continue;
@@ -275,6 +276,7 @@ export async function discoverSkills(
   // Fall back to recursive search if nothing found, or if fullDepth is set
   if (skills.length === 0 || options?.fullDepth) {
     const allSkillDirs = await findSkillDirs(searchPath);
+    allSkillDirs.sort((a, b) => a.localeCompare(b));
 
     for (const skillDir of allSkillDirs) {
       let skill = await parseSkillMd(join(skillDir, 'SKILL.md'), options);
