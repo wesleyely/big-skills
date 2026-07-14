@@ -371,15 +371,24 @@ export function findSkillMdPaths(tree: RepoTree, subpath?: string): string[] {
 /**
  * Fetch a single SKILL.md from raw.githubusercontent.com to get frontmatter.
  * Returns the raw content string, or null on failure.
+ *
+ * When a token is provided, sends it as `Authorization: Bearer <token>`.
+ * Required for private repos: raw.githubusercontent.com returns 404 without auth.
  */
 async function fetchSkillMdContent(
   ownerRepo: string,
   branch: string,
-  skillMdPath: string
+  skillMdPath: string,
+  token?: string | null
 ): Promise<string | null> {
   try {
     const url = `https://raw.githubusercontent.com/${ownerRepo}/${branch}/${skillMdPath}`;
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
     const response = await fetch(url, {
+      headers,
       signal: AbortSignal.timeout(FETCH_TIMEOUT),
     });
     if (!response.ok) return null;
@@ -481,7 +490,7 @@ export async function tryBlobInstall(
   // 4. Fetch SKILL.md content from raw.githubusercontent.com in parallel
   const mdFetches = await Promise.all(
     skillMdPaths.map(async (mdPath) => {
-      const content = await fetchSkillMdContent(ownerRepo, tree.branch, mdPath);
+      const content = await fetchSkillMdContent(ownerRepo, tree.branch, mdPath, options.token);
       return { mdPath, content };
     })
   );
