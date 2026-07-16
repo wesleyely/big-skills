@@ -91,20 +91,25 @@ export async function runList(args: string[]): Promise<void> {
     agentFilter,
   });
 
+  // Fetch lock entries to get origin and plugin grouping info
+  const lockedSkills = await getAllLockedSkills();
+
   // JSON output mode: structured, no ANSI, untruncated agent lists
   if (options.json) {
-    const jsonOutput = installedSkills.map((skill) => ({
-      name: skill.name,
-      path: skill.canonicalPath,
-      scope: skill.scope,
-      agents: skill.agents.map((a) => agents[a].displayName),
-    }));
+    const jsonOutput = installedSkills.map((skill) => {
+      const lockEntry = lockedSkills[skill.name];
+      return {
+        name: skill.name,
+        path: skill.canonicalPath,
+        scope: skill.scope,
+        agents: skill.agents.map((a) => agents[a].displayName),
+        origin: lockEntry?.source ?? null,
+        sourceType: lockEntry?.sourceType ?? null,
+      };
+    });
     console.log(JSON.stringify(jsonOutput, null, 2));
     return;
   }
-
-  // Fetch lock entries to get plugin grouping info
-  const lockedSkills = await getAllLockedSkills();
 
   const cwd = process.cwd();
   const scopeLabel = scope ? 'Global' : 'Project';
@@ -139,8 +144,14 @@ export async function runList(args: string[]): Promise<void> {
     const paddedName = sanitizeMetadata(skill.name).padEnd(maxNameLength);
     const paddedPath = shortPath.padEnd(maxPathLength);
 
+    // Determine origin from lock file
+    const lockEntry = lockedSkills[skill.name];
+    const origin = lockEntry?.source ?? null;
+    const originLabel = origin ? origin : 'local';
+
+    console.log(`${prefix}${CYAN}${paddedName}${RESET} ${DIM}${paddedPath}${RESET}`);
     console.log(
-      `${prefix}${CYAN}${paddedName}${RESET} ${DIM}${paddedPath}${RESET} ${DIM}Agents:${RESET} ${agentInfo}`
+      `${prefix}  ${DIM}Agents:${RESET} ${agentInfo}  ${DIM}Origin:${RESET} ${originLabel}`
     );
   }
 
